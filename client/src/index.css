@@ -196,3 +196,13 @@ button.danger {
   color: #fff;
   text-decoration: none;
 }
+
+.notice {
+  margin: 0;
+  padding: 8px 12px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 6px;
+  color: #1d4ed8;
+  font-size: 0.9rem;
+}

@@ -5,6 +5,7 @@ import { loginRequest } from '../api/auth.js'
 import { setAuthHandlers } from '../api/client.js'
 import { clearTokens, getAccessToken, saveTokens } from '../api/tokens.js'
 import { AuthContext } from './authContext.js'
+import { useIdleLogout } from './useIdleLogout.js'
 
 // מפענח את ה-access token ל-{ id, role }. טוקן פגום -> null.
 function userFromToken(token) {
@@ -27,6 +28,7 @@ function loadSavedUser() {
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(loadSavedUser)
+  const [idleLoggedOut, setIdleLoggedOut] = useState(false)
   const navigate = useNavigate()
 
   // ה-interceptor ב-api/client.js מודיע לכאן על רענון מוצלח / נכשל
@@ -44,22 +46,32 @@ export function AuthProvider({ children }) {
     })
   }, [navigate])
 
+  // יציאה אוטומטית אחרי חוסר פעילות; דף הכניסה מציג הודעה כש-idleLoggedOut=true.
+  // הדגל נשמר כאן ולא ב-state של הראוטר, כי ProtectedRoute מפנה ל-/login עם state משלו.
+  useIdleLogout(!!user, () => {
+    logout()
+    setIdleLoggedOut(true)
+    navigate('/login')
+  })
+
   // זורקת את שגיאת axios כדי שהמסך יחליט איזו הודעה להציג
   async function login(email, password) {
     const data = await loginRequest(email, password)
     const decoded = userFromToken(data.access_token)
     if (!decoded) throw new Error('invalid token from server')
     saveTokens(data.access_token, data.refresh_token)
+    setIdleLoggedOut(false)
     setUser(decoded)
   }
 
   function logout() {
     clearTokens()
+    setIdleLoggedOut(false)
     setUser(null)
   }
 
   return (
-    <AuthContext.Provider value={{ user, login, logout }}>
+    <AuthContext.Provider value={{ user, login, logout, idleLoggedOut }}>
       {children}
     </AuthContext.Provider>
   )

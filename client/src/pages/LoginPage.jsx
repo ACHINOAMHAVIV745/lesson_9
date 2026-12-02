@@ -10,7 +10,7 @@ function errorMessage(err) {
 }
 
 export default function LoginPage() {
-  const { user, login } = useAuth()
+  const { user, login, idleLoggedOut } = useAuth()
   const location = useLocation()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -35,6 +35,10 @@ export default function LoginPage() {
   return (
     <form className="card form" onSubmit={handleSubmit}>
       <h2>כניסה</h2>
+
+      {idleLoggedOut && (
+        <p className="notice" role="status">נותקת עקב חוסר פעילות</p>
+      )}
 
       <label>
         אימייל
