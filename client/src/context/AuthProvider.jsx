@@ -1,6 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { jwtDecode } from 'jwt-decode'
 import { loginRequest } from '../api/auth.js'
+import { setAuthHandlers } from '../api/client.js'
 import { clearTokens, getAccessToken, saveTokens } from '../api/tokens.js'
 import { AuthContext } from './authContext.js'
 
@@ -25,6 +27,22 @@ function loadSavedUser() {
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(loadSavedUser)
+  const navigate = useNavigate()
+
+  // ה-interceptor ב-api/client.js מודיע לכאן על רענון מוצלח / נכשל
+  useEffect(() => {
+    setAuthHandlers({
+      onRefreshed: (accessToken) => {
+        const decoded = userFromToken(accessToken)
+        if (decoded) setUser(decoded)
+      },
+      // הטוקנים כבר נמחקו ב-client.js: מנקים את המשתמש וחוזרים לכניסה
+      onAuthFailure: () => {
+        setUser(null)
+        navigate('/login')
+      },
+    })
+  }, [navigate])
 
   // זורקת את שגיאת axios כדי שהמסך יחליט איזו הודעה להציג
   async function login(email, password) {

@@ -6,9 +6,13 @@ export function getAccessToken() {
   return localStorage.getItem(ACCESS_KEY)
 }
 
+export function getRefreshToken() {
+  return localStorage.getItem(REFRESH_KEY)
+}
+
 export function saveTokens(accessToken, refreshToken) {
   localStorage.setItem(ACCESS_KEY, accessToken)
-  localStorage.setItem(REFRESH_KEY, refreshToken)
+  if (refreshToken) localStorage.setItem(REFRESH_KEY, refreshToken)
 }
 
 export function clearTokens() {
