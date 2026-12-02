@@ -1,75 +1,196 @@
-# Team Task Manager API
+# Team Task Manager
 
-REST API for managing development team tasks, built with **FastAPI**, **PostgreSQL** and **SQLAlchemy**.
-Includes user registration and login with password hashing, JWT authentication on every call,
-role-based permissions (admin / secretary / user), and Alembic migrations.
+A full-stack task management system for development teams.
 
-## Setup
+- **Server** (`server/`): REST API built with **FastAPI**, **PostgreSQL**, **SQLAlchemy** and **Alembic**.
+  JWT authentication (access + refresh tokens), password hashing with bcrypt, and role-based
+  permissions (admin / secretary / user).
+- **Client** (`client/`): **React** (Vite) single-page app. Hebrew, right-to-left UI with plain CSS.
+  Login, automatic token refresh, role-based pages and controls, and 401 / 403 / 404 pages.
 
-1. Install PostgreSQL and make sure it is running.
-2. Create a `.env` file in the project folder:
+## Project structure
+
+```
+.
+├── README.md
+├── .gitignore
+├── server/                  FastAPI backend (run all server commands from here)
+│   ├── main.py              app, CORS, endpoints and permission checks
+│   ├── security.py          password hashing and JWT creation / decoding
+│   ├── models.py            SQLAlchemy models
+│   ├── schemas.py           Pydantic schemas
+│   ├── database.py          engine and session (reads DATABASE_URL)
+│   ├── create_database.py   creates the PostgreSQL database
+│   ├── create_admin.py      creates the first admin user
+│   ├── alembic.ini, alembic/   migrations
+│   ├── requirements.txt
+│   └── test_main.http       sample requests (VS Code REST Client)
+└── client/                  React + Vite frontend (run all client commands from here)
+    ├── index.html           lang="he" dir="rtl"
+    ├── .env.example         copy to .env
+    └── src/
+        ├── api/             axios instance (Bearer header, auto refresh), token storage
+        ├── context/         AuthProvider / useAuth (login, logout, current user)
+        ├── components/      Layout, ProtectedRoute
+        ├── pages/           Login, Home, Tasks, Users, 401 / 403 / 404
+        └── utils/           permissions.js (what each role may see and do)
+```
+
+## Prerequisites
+
+- Python 3.12 (the version used in development)
+- Node.js and npm
+- PostgreSQL, installed and running
+
+## Running the server
+
+All commands run from the `server/` folder.
+
+**1. Create a virtual environment and install the dependencies**
+
+```bash
+cd server
+python -m venv .venv
+.venv\Scripts\activate          # Windows
+# source .venv/bin/activate     # macOS / Linux
+pip install -r requirements.txt
+```
+
+**2. Create `server/.env`**
 
 ```
 DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@localhost:5432/task_manager
-SECRET_KEY=any-long-random-secret-string
+SECRET_KEY=a-long-random-secret-string
 ```
 
-3. Run:
+| Variable | Required | Meaning |
+|----------|----------|---------|
+| `DATABASE_URL` | yes | PostgreSQL connection string. Without it the server and Alembic fail on start. |
+| `SECRET_KEY` | yes in practice | Key used to sign JWTs. If it is missing the code falls back to a public default, which makes tokens forgeable, so always set it. |
+
+Generate a key with: `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
+`.env` is listed in `.gitignore` and must never be committed.
+
+**3. Prepare the database**
 
 ```bash
-pip install -r requirements.txt
-python create_database.py
-alembic upgrade head
-python create_admin.py
+python create_database.py     # creates the database (safe to re-run)
+alembic upgrade head          # creates / updates the tables
+python create_admin.py        # creates the first admin user (see "Demo users")
+```
+
+**4. Start the server**
+
+```bash
 uvicorn main:app --reload
 ```
 
-`create_database.py` creates the database (once), `alembic upgrade head` creates the tables,
-and `create_admin.py` creates the first admin user (`admin@example.com` / `Admin123!`).
+The API runs on http://127.0.0.1:8000 and Swagger UI is at http://127.0.0.1:8000/docs.
+Run it from `server/`, because the code uses imports such as `from security import ...`.
 
-Swagger UI: http://127.0.0.1:8000/docs
+## Running the client
 
-## How to access the API
+All commands run from the `client/` folder.
 
-Every call except `/register` and `/auth/login` requires a JWT.
+```bash
+cd client
+npm install
+cp .env.example .env      # Windows PowerShell: Copy-Item .env.example .env
+npm run dev
+```
 
-1. Log in with `POST /auth/login`:
-   ```json
-   {"email": "admin@example.com", "password": "Admin123!"}
-   ```
-   The response contains `access_token`.
-2. Send the token on every call in the header: `Authorization: Bearer <access_token>`
-3. In Swagger UI: click **Authorize**, paste the token (without the word `Bearer`), and all calls will send it.
+The app opens on http://localhost:5173.
 
-To create a new user: `POST /register` (`name`, `email`, `userName`, `password`).
-Registration always gives the `user` role.
+`client/.env` holds the server address:
+
+```
+VITE_API_URL=http://127.0.0.1:8000
+```
+
+The server only allows CORS from `http://localhost:5173`. If you run the client on another
+origin, add it to `allow_origins` in `server/main.py`.
+
+Other client commands: `npm run build` (production build), `npm run lint`.
+
+## Demo users
+
+| Role | Email | Password | How it is created |
+|------|-------|----------|-------------------|
+| admin | `admin@example.com` | `Admin123!` | `python create_admin.py` |
+| secretary | _not created by any script_ | | register a user, then an admin changes the role (see below) |
+| user | _not created by any script_ | | `POST /register` (registration always gives the `user` role) |
+
+These credentials are for local development only. Change the admin password before exposing the
+server anywhere. `create_admin.py` is safe to re-run: if the user exists it only sets the role back
+to `admin` and does not change the password.
+
+To create a secretary or an extra user:
+
+1. `POST /register` with `name`, `email`, `userName`, `password` (Swagger UI: `/docs`).
+2. For a secretary: log in as admin and call `PUT /users/{id}/role` with `{"role": "secretary"}`
+   (or use the role selector on the **Users** page in the client).
+
+## Authentication
+
+- `POST /auth/login` with `{"email": "...", "password": "..."}` returns
+  `{"access_token": "...", "refresh_token": "...", "token_type": "bearer"}`.
+- Send the access token on every call: `Authorization: Bearer <access_token>`.
+  In Swagger UI click **Authorize** and paste the token (without the word `Bearer`).
+- The access token lasts **15 minutes**, the refresh token **7 days**. Each token carries a `type`
+  claim, and the server rejects a refresh token used as an access token and the other way around.
+- `POST /auth/refresh` with `{"refresh_token": "..."}` returns a new `{"access_token": "...", "token_type": "bearer"}`.
+- The client refreshes automatically: on a 401 it requests a new access token once (shared between
+  concurrent requests), retries the original request, and logs out to `/login` if the refresh fails.
+
+Token payloads:
+
+| Token | Claims |
+|-------|--------|
+| access | `sub` (user id as a string), `role`, `type: "access"`, `iat`, `exp` |
+| refresh | `sub`, `type: "refresh"`, `iat`, `exp` |
+
+The `role` in the access token is for display in the client. The server always checks permissions
+against the database, so a role change takes effect immediately on the server.
 
 ## Roles and permissions
 
 | Role | Permissions |
 |------|-------------|
 | admin | Full access to everything |
-| secretary | Can read all data, read only (any write returns 403) |
-| user | Can access only their own data |
+| secretary | Reads all data, read only (any write returns 403) |
+| user | Reads and changes only their own data |
 
-Only an admin can change a user's role: `PUT /users/{id}/role` with `{"role": "secretary"}`.
-To create a secretary: register a user, then log in as admin and change that user's role.
+Only an admin can create or delete users and change roles.
 
 Status codes:
-- `401` - missing or invalid JWT
+- `401` - missing, invalid or expired token
 - `403` - the role does not allow the action, or the data belongs to another user
+
+### What each role sees in the client
+
+| Page | admin | secretary | user |
+|------|-------|-----------|------|
+| `/tasks` | all tasks, edit and delete | all tasks, read only | own tasks, edit and delete |
+| `/users` | list, change role, delete | list, read only | redirected to `/403` |
+
+Other routes: `/login`, `/401` (login required), `/403` (no permission) and any unknown path shows `404`.
+The client hides controls the server would reject (`client/src/utils/permissions.js`), but the
+server is the one that enforces permissions.
 
 ## Endpoints
 
 | Resource | Endpoints |
 |----------|-----------|
-| Auth     | `POST /register`, `POST /auth/login` |
+| Auth     | `POST /register`, `POST /auth/login`, `POST /auth/refresh` |
 | Users    | `POST /users` (admin), `GET /users`, `GET /users/{id}`, `PUT /users/{id}/role` (admin), `DELETE /users/{id}` (admin) |
 | Projects | `POST /projects`, `GET /projects`, `GET /projects/{id}` |
 | Tasks    | `POST /tasks`, `GET /tasks`, `GET /tasks/{id}`, `PUT /tasks/{id}`, `DELETE /tasks/{id}` |
 | Comments | `POST /comments`, `GET /comments`, `GET /comments/{id}`, `DELETE /comments/{id}` |
 
-## Data Model
+Every call except `/register`, `/auth/login` and `/auth/refresh` requires a valid access token.
+Write calls (`POST`, `PUT`, `DELETE`) are not allowed for a secretary.
+
+## Data model
 
 - **users**: id, name, email, userName, password (hashed), role, is_active, created_at
 - **projects**: id, name, description, owner_id, created_at
@@ -78,7 +199,7 @@ Status codes:
 
 ## Migrations
 
-After changing `models.py`:
+After changing `server/models.py`, from `server/`:
 
 ```bash
 alembic revision --autogenerate -m "describe the change"
