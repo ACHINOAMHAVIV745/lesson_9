@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Navigate } from 'react-router-dom'
+import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/useAuth.js'
 
 function errorMessage(err) {
@@ -11,13 +11,14 @@ function errorMessage(err) {
 
 export default function LoginPage() {
   const { user, login } = useAuth()
+  const location = useLocation()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
-  // אחרי כניסה מוצלחת (או אם כבר מחוברים) עוברים לדף הבית
-  if (user) return <Navigate to="/" replace />
+  // אחרי כניסה מוצלחת (או אם כבר מחוברים) חוזרים לדף שביקשו, ובברירת מחדל לדף הבית
+  if (user) return <Navigate to={location.state?.from?.pathname ?? '/'} replace />
 
   async function handleSubmit(e) {
     e.preventDefault()
