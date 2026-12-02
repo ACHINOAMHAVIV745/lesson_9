@@ -8,7 +8,9 @@ import schemas
 from database import get_db
 from security import (
     create_access_token,
+    create_refresh_token,
     decode_access_token,
+    decode_refresh_token,
     hash_password,
     verify_password,
 )
@@ -116,7 +118,34 @@ def login(credentials: schemas.UserLogin, db: Session = Depends(get_db)):
             detail="פרטי התחברות שגויים",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    return schemas.Token(access_token=create_access_token(user.id, user.role))
+    return schemas.Token(
+        access_token=create_access_token(user.id, user.role),
+        refresh_token=create_refresh_token(user.id),
+    )
+
+
+@app.post("/auth/refresh", response_model=schemas.AccessToken)
+def refresh(data: schemas.RefreshRequest, db: Session = Depends(get_db)):
+    """מקבלת refresh token תקף ומחזירה access token חדש. access token לא מתקבל כאן."""
+    unauthorized = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="refresh token לא תקף",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    payload = decode_refresh_token(data.refresh_token)
+    if payload is None:
+        raise unauthorized
+    try:
+        user_id = int(payload["sub"])
+    except (KeyError, ValueError, TypeError):
+        raise unauthorized
+
+    user = db.get(models.User, user_id)
+    if user is None:
+        raise unauthorized
+    if not user.is_active:
+        raise HTTPException(status_code=403, detail="המשתמש לא פעיל")
+    return schemas.AccessToken(access_token=create_access_token(user.id, user.role))
 
 
 # =====================================================================

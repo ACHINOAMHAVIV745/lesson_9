@@ -9,7 +9,11 @@ load_dotenv()
 
 SECRET_KEY = os.getenv("SECRET_KEY", "dev-only-change-me")
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60
+ACCESS_TOKEN_EXPIRE_MINUTES = 15
+REFRESH_TOKEN_EXPIRE_DAYS = 7
+
+ACCESS_TYPE = "access"
+REFRESH_TYPE = "refresh"
 
 # bcrypt מגביל סיסמה ל-72 בייטים. חותכים במקום לזרוק ValueError.
 BCRYPT_MAX_BYTES = 72
@@ -39,15 +43,38 @@ def create_access_token(user_id: int, role: str) -> str:
     payload = {
         "sub": str(user_id),
         "role": role,
+        "type": ACCESS_TYPE,
         "iat": now,
         "exp": now + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES),
     }
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
 
 
-def decode_access_token(token: str) -> dict | None:
+def create_refresh_token(user_id: int) -> str:
+    now = datetime.now(timezone.utc)
+    payload = {
+        "sub": str(user_id),
+        "type": REFRESH_TYPE,
+        "iat": now,
+        "exp": now + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS),
+    }
+    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def _decode_token(token: str, expected_type: str) -> dict | None:
+    """מפענחת טוקן ומחזירה את ה-payload רק אם ה-type שלו תואם למצופה."""
     try:
-        return jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
     except jwt.InvalidTokenError:
         return None
+    if payload.get("type") != expected_type:
+        return None
+    return payload
 
+
+def decode_access_token(token: str) -> dict | None:
+    return _decode_token(token, ACCESS_TYPE)
+
+
+def decode_refresh_token(token: str) -> dict | None:
+    return _decode_token(token, REFRESH_TYPE)
