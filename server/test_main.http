@@ -9,3 +9,40 @@ GET http://127.0.0.1:8000/hello/User
 Accept: application/json
 
 ###
+
+# Login - returns access_token (15 min) and refresh_token (7 days)
+# @name login
+POST http://127.0.0.1:8000/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@example.com",
+  "password": "Admin123!"
+}
+
+###
+
+# Refresh - send the refresh_token from login, get a new access_token
+# @name refresh
+POST http://127.0.0.1:8000/auth/refresh
+Content-Type: application/json
+
+{
+  "refresh_token": "{{login.response.body.refresh_token}}"
+}
+
+###
+
+# Authenticated request using the access_token from login
+GET http://127.0.0.1:8000/users
+Authorization: Bearer {{login.response.body.access_token}}
+Accept: application/json
+
+###
+
+# Authenticated request using the access_token from refresh
+GET http://127.0.0.1:8000/users
+Authorization: Bearer {{refresh.response.body.access_token}}
+Accept: application/json
+
+###
