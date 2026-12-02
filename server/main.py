@@ -1,4 +1,5 @@
 from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
@@ -13,6 +14,15 @@ from security import (
 )
 
 app = FastAPI(title="מערכת ניהול משימות")
+
+# מאפשר ל-frontend שרץ ב-Vite (פורט 5173) לגשת ל-API מהדפדפן
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 # כפתור Authorize ב-Swagger: מדביקים שם את הטוקן שמקבלים מ-/auth/login
 bearer_scheme = HTTPBearer(auto_error=False)
