@@ -116,7 +116,7 @@ def login(credentials: schemas.UserLogin, db: Session = Depends(get_db)):
             detail="פרטי התחברות שגויים",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    return schemas.Token(access_token=create_access_token(user.id))
+    return schemas.Token(access_token=create_access_token(user.id, user.role))
 
 
 # =====================================================================
