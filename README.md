@@ -22,6 +22,7 @@ A full-stack task management system for development teams.
 │   ├── database.py          engine and session (reads DATABASE_URL)
 │   ├── create_database.py   creates the PostgreSQL database
 │   ├── create_admin.py      creates the first admin user
+│   ├── create_demo_users.py creates the demo secretary and user, plus sample tasks
 │   ├── alembic.ini, alembic/   migrations
 │   ├── requirements.txt
 │   └── test_main.http       sample requests (VS Code REST Client)
@@ -77,6 +78,7 @@ Generate a key with: `python -c "import secrets; print(secrets.token_urlsafe(48)
 python create_database.py     # creates the database (safe to re-run)
 alembic upgrade head          # creates / updates the tables
 python create_admin.py        # creates the first admin user (see "Demo users")
+python create_demo_users.py   # optional: demo secretary and user, plus sample tasks
 ```
 
 **4. Start the server**
@@ -117,14 +119,18 @@ Other client commands: `npm run build` (production build), `npm run lint`.
 | Role | Email | Password | How it is created |
 |------|-------|----------|-------------------|
 | admin | `admin@example.com` | `Admin123!` | `python create_admin.py` |
-| secretary | _not created by any script_ | | register a user, then an admin changes the role (see below) |
-| user | _not created by any script_ | | `POST /register` (registration always gives the `user` role) |
+| secretary | `secretary@example.com` | `Secretary123!` | `python create_demo_users.py` |
+| user | `user@example.com` | `User123!` | `python create_demo_users.py` |
 
-These credentials are for local development only. Change the admin password before exposing the
-server anywhere. `create_admin.py` is safe to re-run: if the user exists it only sets the role back
-to `admin` and does not change the password.
+These credentials are for local development only. Change them before exposing the server anywhere.
+Both scripts are safe to re-run: an existing user is not created again, only its role is set
+(its password is never changed).
 
-To create a secretary or an extra user:
+`create_demo_users.py` also creates a demo project and four sample tasks: three belong to
+`user@example.com` and one to the admin. This makes the permission differences visible in the
+client: the secretary and the admin see all four tasks, while the user sees only their own three.
+
+To create a secretary or an extra user by hand instead:
 
 1. `POST /register` with `name`, `email`, `userName`, `password` (Swagger UI: `/docs`).
 2. For a secretary: log in as admin and call `PUT /users/{id}/role` with `{"role": "secretary"}`
